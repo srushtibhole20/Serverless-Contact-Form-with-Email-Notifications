@@ -1,0 +1,58 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Serverless contact form - API Gateway + Lambda + SNS email alerts
+
+Parameters:
+  NotificationEmail:
+    Type: String
+    Description: Email address that receives contact form messages
+
+Resources:
+  ContactTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: contact-form-notifications
+
+  EmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref ContactTopic
+      Protocol: email
+      Endpoint: !Ref NotificationEmail
+
+  ContactFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: contact-form-handler
+      CodeUri: lambda/
+      Handler: lambda_function.lambda_handler
+      Runtime: python3.12
+      Timeout: 10
+      MemorySize: 128
+      Environment:
+        Variables:
+          SNS_TOPIC_ARN: !Ref ContactTopic
+          ALLOWED_ORIGIN: "*"
+      Policies:
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt ContactTopic.TopicName
+      Events:
+        Contact:
+          Type: HttpApi
+          Properties:
+            Path: /contact
+            Method: POST
+            ApiId: !Ref ContactApi
+
+  ContactApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: ["*"]
+        AllowMethods: [POST, OPTIONS]
+        AllowHeaders: [Content-Type]
+
+Outputs:
+  ApiUrl:
+    Description: POST endpoint to paste into frontend/script.js
+    Value: !Sub "https://${ContactApi}.execute-api.${AWS::Region}.amazonaws.com/contact"
